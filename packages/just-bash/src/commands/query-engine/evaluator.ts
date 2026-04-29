@@ -132,7 +132,7 @@ export interface EvalContext {
 
 function createContext(options?: EvaluateOptions): EvalContext {
   return {
-    vars: new Map(),
+    vars: options?.vars ? new Map(options.vars) : new Map(),
     limits: {
       maxIterations:
         options?.limits?.maxIterations ?? DEFAULT_MAX_JQ_ITERATIONS,
@@ -358,8 +358,19 @@ function applyPathTransform(
 export interface EvaluateOptions {
   limits?: QueryExecutionLimits;
   env?: Map<string, string>;
+  vars?: Map<string, QueryValue>;
   coverage?: FeatureCoverageWriter;
   requireDefenseContext?: boolean;
+}
+
+function isEvalContext(
+  ctxOrOptions: EvalContext | EvaluateOptions | undefined,
+): ctxOrOptions is EvalContext {
+  return (
+    ctxOrOptions !== undefined &&
+    ctxOrOptions.vars instanceof Map &&
+    "defenseContextChecked" in ctxOrOptions
+  );
 }
 
 /**
@@ -402,10 +413,9 @@ export function evaluate(
   ast: AstNode,
   ctxOrOptions?: EvalContext | EvaluateOptions,
 ): QueryValue[] {
-  let ctx: EvalContext =
-    ctxOrOptions && "vars" in ctxOrOptions
-      ? ctxOrOptions
-      : createContext(ctxOrOptions as EvaluateOptions | undefined);
+  let ctx: EvalContext = isEvalContext(ctxOrOptions)
+    ? ctxOrOptions
+    : createContext(ctxOrOptions);
 
   if (!ctx.defenseContextChecked) {
     assertDefenseContext(

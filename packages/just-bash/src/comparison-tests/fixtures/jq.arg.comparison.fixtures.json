@@ -1,0 +1,23 @@
+{
+  "04351b3bfd5b6de5": {
+    "command": "jq -n --arg name world '$name'",
+    "files": {},
+    "stdout": "\"world\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  "cb21d82509ebe1cc": {
+    "command": "printf 'x\\n' | jq -R --arg prefix pre '$prefix + .'",
+    "files": {},
+    "stdout": "\"prex\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  "fd2477a2adf010d6": {
+    "command": "jq -n --arg first hello --arg second 'a b' '[$first, $second]'",
+    "files": {},
+    "stdout": "[\n  \"hello\",\n  \"a b\"\n]\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+}

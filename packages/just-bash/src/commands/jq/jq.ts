@@ -128,6 +128,7 @@ const jqHelp = {
     "-S, --sort-keys   sort object keys",
     "-C, --color       colorize output (ignored)",
     "-M, --monochrome  monochrome output (ignored)",
+    "    --arg name value bind $name to string value",
     "    --tab         use tabs for indentation",
     "    --help        display this help and exit",
   ],
@@ -213,6 +214,7 @@ export const jqCommand: Command = {
     let joinOutput = false;
     let sortKeys = false;
     let useTab = false;
+    const vars = new Map<string, QueryValue>();
     let filter = ".";
     let filterSet = false;
     const files: string[] = [];
@@ -234,7 +236,21 @@ export const jqCommand: Command = {
       } else if (a === "-M" || a === "--monochrome") {
         /* ignored */
       } else if (a === "--tab") useTab = true;
-      else if (a === "-") files.push("-");
+      else if (a === "--arg") {
+        const name = args[i + 1];
+        const value = args[i + 2];
+
+        if (name === undefined || value === undefined) {
+          return {
+            stdout: "",
+            stderr: "jq: --arg requires two arguments\n",
+            exitCode: 2,
+          };
+        }
+
+        vars.set(`$${name}`, value);
+        i += 2;
+      } else if (a === "-") files.push("-");
       else if (a.startsWith("--")) return unknownOption("jq", a);
       else if (a.startsWith("-")) {
         for (const c of a.slice(1)) {
@@ -298,6 +314,7 @@ export const jqCommand: Command = {
           ? { maxIterations: ctx.limits.maxJqIterations }
           : undefined,
         env: ctx.env,
+        vars,
         coverage: ctx.coverage,
         requireDefenseContext: ctx.requireDefenseContext,
       };
@@ -418,6 +435,6 @@ export const flagsForFuzzing: CommandFuzzInfo = {
     { flag: "-S", type: "boolean" },
     { flag: "--tab", type: "boolean" },
   ],
-  stdinType: "json",
+  stdinType: "text",
   needsArgs: true,
 };
