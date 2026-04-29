@@ -1,5 +1,11 @@
 # just-bash
 
+## 2.14.4
+
+### Patch Changes
+
+- Fix command-position array expansion for dynamic commands, and absorb the jq `--arg` / raw-input behavior that nx-chat previously carried as a local patch.
+
 ## 2.14.3
 
 ### Patch Changes
