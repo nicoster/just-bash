@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Bash } from "../../Bash.js";
+import { defineCommand } from "../../custom-commands.js";
+import { InMemoryFs } from "../../fs/in-memory-fs/in-memory-fs.js";
 
 describe("which", () => {
   it("should find command in PATH", async () => {
@@ -90,5 +92,26 @@ describe("which", () => {
     const result = await env.exec("which ../etc/passwd");
     expect(result.exitCode).toBe(1);
     expect(result.stdout).toBe("");
+  });
+
+  it("should find registered custom commands without materialized PATH stubs", async () => {
+    const fs = new InMemoryFs();
+    Object.defineProperty(fs, "writeFileSync", { value: undefined });
+    Object.defineProperty(fs, "mkdirSync", { value: undefined });
+
+    const addMembers = defineCommand("add-members", async () => ({
+      stdout: "ok\n",
+      stderr: "",
+      exitCode: 0,
+    }));
+
+    const env = new Bash({
+      fs,
+      customCommands: [addMembers],
+    });
+
+    const result = await env.exec("which add-members");
+    expect(result.stdout).toBe("/usr/bin/add-members\n");
+    expect(result.exitCode).toBe(0);
   });
 });

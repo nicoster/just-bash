@@ -60,6 +60,18 @@ export const whichCommand: Command = {
         }
       }
 
+      // Some runtimes register commands without materializing /bin or /usr/bin
+      // stubs. Fall back to the command registry so `which` matches executability.
+      if (!found && !name.includes("/")) {
+        const registered = ctx.getRegisteredCommands?.() ?? [];
+        if (registered.includes(name)) {
+          found = true;
+          if (!silent) {
+            stdout += `/usr/bin/${name}\n`;
+          }
+        }
+      }
+
       if (!found) {
         allFound = false;
       }
