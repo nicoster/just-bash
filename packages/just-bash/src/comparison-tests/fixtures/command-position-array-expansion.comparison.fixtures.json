@@ -1,0 +1,51 @@
+{
+  "1763420d3f59ada2": {
+    "command": "arr=(echo a b)\n\"${arr[*]}\"",
+    "files": {},
+    "stdout": "",
+    "stderr": "/bin/bash: line 1: echo a b: command not found\n",
+    "exitCode": 127
+  },
+  "5a2a3e79b1810d3f": {
+    "command": "arr=()\n\"${arr[@]}\" echo hi",
+    "files": {},
+    "stdout": "hi\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  "6a77e138446c9aa0": {
+    "command": "show(){ printf \"<%s>\\n\" \"$@\"; }\narr=(show a b)\n\"${arr[@]}\"",
+    "files": {},
+    "stdout": "<a>\n<b>\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  "9edc694839775ec2": {
+    "command": "show(){ printf \"<%s>\\n\" \"$@\"; }\narr=(show a b)\n${arr[@]}",
+    "files": {},
+    "stdout": "<a>\n<b>\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  "b4b683df2bb45a9e": {
+    "command": "show(){ printf \"<%s>\\n\" \"$@\"; }\narr=(show \"a b\")\n\"${arr[@]}\"",
+    "files": {},
+    "stdout": "<a b>\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  "c51708c19b67d9a2": {
+    "command": "arr=()\n\"${arr[@]}\"",
+    "files": {},
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  "d580eaad75632b0a": {
+    "command": "show(){ printf \"<%s>\\n\" \"$@\"; }\narr=(show \"a b\")\n${arr[@]}",
+    "files": {},
+    "stdout": "<a>\n<b>\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+}

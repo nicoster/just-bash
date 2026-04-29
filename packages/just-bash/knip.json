@@ -8,7 +8,7 @@
     "src/banned-patterns-test.ts",
     "src/security/fuzzing/**"
   ],
-  "ignoreBinaries": ["tsx"],
+  "ignoreBinaries": ["esbuild", "knip", "tsc", "tsx", "vitest"],
   "rules": {
     "unlisted": "off",
     "unresolved": "off",

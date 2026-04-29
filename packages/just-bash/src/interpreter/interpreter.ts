@@ -136,6 +136,29 @@ export interface InterpreterOptions {
   jsBootstrapCode?: string;
 }
 
+function wordContainsCommandSubstitution(word: WordNode): boolean {
+  const visitParts = (parts: WordNode["parts"]): boolean => {
+    for (const part of parts) {
+      if (part.type === "CommandSubstitution") {
+        return true;
+      }
+      if (part.type === "DoubleQuoted" && visitParts(part.parts)) {
+        return true;
+      }
+      if (part.type === "BraceExpansion") {
+        for (const item of part.items) {
+          if (item.type === "Word" && visitParts(item.word.parts)) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  };
+
+  return visitParts(word.parts);
+}
+
 export class Interpreter {
   private ctx: InterpreterContext;
 
@@ -719,10 +742,13 @@ export class Interpreter {
       }
     }
 
-    const commandName = await expandWord(this.ctx, node.name);
+    const expandedCommandWord = await expandWordWithGlob(this.ctx, node.name);
+    const commandWordRemovedByExpansion =
+      expandedCommandWord.values.length === 0;
+    const commandName = expandedCommandWord.values[0] ?? "";
 
-    const args: string[] = [];
-    const quotedArgs: boolean[] = [];
+    const args = expandedCommandWord.values.slice(1);
+    const quotedArgs = args.map(() => expandedCommandWord.quoted);
 
     // Handle local/declare/export/readonly arguments specially:
     // - For array assignments like `local a=(1 "2 3")`, preserve quote structure
@@ -789,24 +815,12 @@ export class Interpreter {
       }
     }
 
-    // Handle empty command name specially
-    // If the command word contains ONLY command substitutions/expansions and expands
-    // to empty, word-splitting removes the empty result. If there are args, the first
-    // arg becomes the command name. This matches bash behavior:
-    // - x=''; $x is a no-op (empty, no args)
-    // - x=''; $x Y runs command Y (empty command name, Y becomes command)
-    // - `true` X runs command X (since `true` outputs nothing)
-    // However, a literal empty string (like '') is "command not found".
+    // Handle empty command name specially.
+    // If the command word disappears during expansion (for example ${arr[@]}
+    // with an empty array), later words can shift into command position.
+    // A literal empty string command name (like '') still fails.
     if (!commandName) {
-      const isOnlyExpansions = node.name.parts.every(
-        (p) =>
-          p.type === "CommandSubstitution" ||
-          p.type === "ParameterExpansion" ||
-          p.type === "ArithmeticExpansion",
-      );
-      if (isOnlyExpansions) {
-        // Empty result from variable/command substitution - word split removes it
-        // If there are args, the first arg becomes the command name
+      if (commandWordRemovedByExpansion) {
         if (args.length > 0) {
           const newCommandName = args.shift() as string;
           quotedArgs.shift();
@@ -820,11 +834,13 @@ export class Interpreter {
             stdinSourceFd,
           );
         }
-        // No args - treat as no-op (status 0)
-        // Preserve lastExitCode for command subs like $(exit 42)
-        return result("", "", this.ctx.state.lastExitCode);
+
+        const emptyCommandExitCode = wordContainsCommandSubstitution(node.name)
+          ? this.ctx.state.lastExitCode
+          : 0;
+        return result("", "", emptyCommandExitCode);
       }
-      // Literal empty command name - command not found
+
       return failure("bash: : command not found\n", 127);
     }
 
