@@ -1,14 +1,14 @@
 /**
- * just-bash CLI - A secure alternative to bash for AI agents
+ * just-bash-nx CLI - A secure alternative to bash for AI agents
  *
  * Executes bash scripts in an isolated environment using OverlayFS.
  * Reads from the real filesystem, but writes stay in memory.
  *
  * Usage:
- *   just-bash [options] [root-path]
- *   just-bash -c 'script' [root-path]
- *   echo 'script' | just-bash [root-path]
- *   just-bash script.sh [root-path]
+ *   just-bash-nx [options] [root-path]
+ *   just-bash-nx -c 'script' [root-path]
+ *   echo 'script' | just-bash-nx [root-path]
+ *   just-bash-nx script.sh [root-path]
  *
  * Options:
  *   -c <script>       Execute the script from command line argument
@@ -25,19 +25,21 @@
  *
  * Examples:
  *   # Execute inline script in current directory
- *   just-bash -c 'ls -la'
+ *   just-bash-nx -c 'ls -la'
  *
  *   # Execute script from stdin with specific root
- *   echo 'cat README.md' | just-bash --root /path/to/project
+ *   echo 'cat README.md' | just-bash-nx --root /path/to/project
  *
  *   # Execute script file
- *   just-bash ./deploy.sh
+ *   just-bash-nx ./deploy.sh
  *
  *   # Execute with errexit mode
- *   just-bash -e -c 'set -e; false; echo "not reached"'
+ *   just-bash-nx -e -c 'set -e; false; echo "not reached"'
  */
 
-import { resolve } from "node:path";
+import { readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Bash } from "../Bash.js";
 import { OverlayFs } from "../fs/overlay-fs/index.js";
 import { sanitizeErrorMessage } from "../fs/real-fs-utils.js";
@@ -52,22 +54,24 @@ interface CliOptions {
   allowWrite: boolean;
   python: boolean;
   javascript: boolean;
+  noInit: boolean;
   json: boolean;
   help: boolean;
   version: boolean;
 }
 
 function printHelp(): void {
-  console.log(`just-bash - A secure bash environment for AI agents
+  console.log(`just-bash-nx - A secure bash environment for AI agents
 
 Usage:
-  just-bash [options] [script-file]
-  just-bash -c 'script' [options]
-  echo 'script' | just-bash [options]
+  just-bash-nx [options] [script-file]
+  just-bash-nx -c 'script' [options]
+  echo 'script' | just-bash-nx [options]
 
 Options:
   -c <script>       Execute the script from command line argument
   -e, --errexit     Exit immediately if a command exits with non-zero status
+  --no-init         Disable built-in init script preloading
   --root <path>     Root directory for OverlayFS (default: current directory)
   --cwd <path>      Working directory within the sandbox (default: project mount point)
   --allow-write     Allow write operations (default: read-only)
@@ -89,27 +93,27 @@ Filesystem:
 
 Examples:
   # List files in current directory
-  just-bash -c 'ls -la'
+  just-bash-nx -c 'ls -la'
 
   # Execute with specific root
-  just-bash -c 'cat package.json' --root /path/to/project
+  just-bash-nx -c 'cat package.json' --root /path/to/project
 
   # Pipe script from stdin
-  echo 'find . -name "*.ts" | head -5' | just-bash
+  echo 'find . -name "*.ts" | head -5' | just-bash-nx
 
   # Execute a script file
-  just-bash ./scripts/build.sh
+  just-bash-nx ./scripts/build.sh
 
   # Get JSON output for programmatic use
-  just-bash -c 'echo hello' --json
+  just-bash-nx -c 'echo hello' --json
 
   # Allow write operations (writes stay in memory)
-  just-bash -c 'echo test > /tmp/file.txt && cat /tmp/file.txt' --allow-write
+  just-bash-nx -c 'echo test > /tmp/file.txt && cat /tmp/file.txt' --allow-write
 `);
 }
 
 function printVersion(): void {
-  console.log("just-bash 1.0.0");
+  console.log("just-bash-nx 1.0.0");
 }
 
 function parseArgs(args: string[]): CliOptions {
@@ -121,6 +125,7 @@ function parseArgs(args: string[]): CliOptions {
     allowWrite: false,
     python: false,
     javascript: false,
+    noInit: false,
     json: false,
     help: false,
     version: false,
@@ -172,6 +177,9 @@ function parseArgs(args: string[]): CliOptions {
       i++;
     } else if (arg === "--javascript") {
       options.javascript = true;
+      i++;
+    } else if (arg === "--no-init") {
+      options.noInit = true;
       i++;
     } else if (arg.startsWith("-")) {
       // Handle combined short options like -ec
@@ -248,6 +256,12 @@ async function readStdin(): Promise<string> {
   return Buffer.concat(chunks).toString("utf-8");
 }
 
+async function readBundledInitScript(): Promise<string> {
+  const moduleDir = dirname(fileURLToPath(import.meta.url));
+  const initPath = resolve(moduleDir, "./default-init.sh");
+  return readFile(initPath, "utf-8");
+}
+
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const options = parseArgs(args);
@@ -262,11 +276,11 @@ async function main(): Promise<void> {
     process.exit(0);
   }
 
-  let script: string;
+  let userScript: string;
 
   if (options.script) {
     // Script from -c argument
-    script = options.script;
+    userScript = options.script;
   } else if (options.scriptFile) {
     // Script from file - we'll read it via OverlayFS
     const fs = new OverlayFs({ root: options.root });
@@ -276,7 +290,7 @@ async function main(): Promise<void> {
       const virtualPath = options.scriptFile.startsWith("/")
         ? options.scriptFile
         : `${mountPoint}/${options.scriptFile}`;
-      script = await fs.readFile(virtualPath, "utf-8");
+      userScript = await fs.readFile(virtualPath, "utf-8");
     } catch (e) {
       console.error(`Error: Cannot read script file: ${options.scriptFile}`);
       console.error(
@@ -286,14 +300,14 @@ async function main(): Promise<void> {
     }
   } else if (!process.stdin.isTTY) {
     // Script from stdin
-    script = await readStdin();
+    userScript = await readStdin();
   } else {
     // No script provided - show help
     printHelp();
     process.exit(1);
   }
 
-  if (!script.trim()) {
+  if (!userScript.trim()) {
     // Empty script is a no-op
     if (options.json) {
       console.log(JSON.stringify({ stdout: "", stderr: "", exitCode: 0 }));
@@ -320,7 +334,32 @@ async function main(): Promise<void> {
     javascript: options.javascript,
   });
 
-  // Prepend set -e if errexit is enabled
+  let script = userScript;
+
+  if (!options.noInit) {
+    try {
+      const initScript = await readBundledInitScript();
+      script = `${initScript}\n${script}`;
+    } catch (e) {
+      const errMsg = sanitizeErrorMessage(
+        e instanceof Error ? e.message : String(e),
+      );
+      if (options.json) {
+        console.log(
+          JSON.stringify({
+            stdout: "",
+            stderr: `Failed to load built-in init script: ${errMsg}`,
+            exitCode: 1,
+          }),
+        );
+      } else {
+        console.error(`Failed to load built-in init script: ${errMsg}`);
+      }
+      process.exit(1);
+    }
+  }
+
+  // Prepend set -e if errexit is enabled (applies to init + user script)
   if (options.errexit) {
     script = `set -e\n${script}`;
   }

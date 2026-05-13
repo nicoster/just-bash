@@ -87,6 +87,17 @@ describe("just-bash CLI", () => {
       expect(result.exitCode).toBe(0);
     });
 
+    it("should preload built-in init for -c scripts", () => {
+      const result = runCli([
+        "-c",
+        "'echo ${JUST_BASH_NX_INIT:-0}'",
+        "--root",
+        tempDir,
+      ]);
+      expect(result.stdout).toBe("1\n");
+      expect(result.exitCode).toBe(0);
+    });
+
     it("should handle commands with pipes", () => {
       fs.writeFileSync(path.join(tempDir, "data.txt"), "apple\nbanana\ncherry");
       const result = runCli([
@@ -199,6 +210,18 @@ describe("just-bash CLI", () => {
     });
   });
 
+  describe("script file input", () => {
+    it("should preload built-in init for script file input", () => {
+      fs.writeFileSync(
+        path.join(tempDir, "check-init.sh"),
+        "echo ${JUST_BASH_NX_INIT:-0}",
+      );
+      const result = runCli(["check-init.sh", "--root", tempDir]);
+      expect(result.stdout).toBe("1\n");
+      expect(result.exitCode).toBe(0);
+    });
+  });
+
   describe("--json output", () => {
     it("should output JSON with --json flag", () => {
       fs.writeFileSync(path.join(tempDir, "test.txt"), "content");
@@ -278,6 +301,28 @@ describe("just-bash CLI", () => {
       fs.writeFileSync(path.join(tempDir, "file.txt"), "stdin works");
       const result = runCli(["--root", tempDir], { input: "cat file.txt" });
       expect(result.stdout).toBe("stdin works");
+      expect(result.exitCode).toBe(0);
+    });
+
+    it("should preload built-in init for stdin input", () => {
+      const result = runCli(["--root", tempDir], {
+        input: "echo ${JUST_BASH_NX_INIT:-0}",
+      });
+      expect(result.stdout).toBe("1\n");
+      expect(result.exitCode).toBe(0);
+    });
+  });
+
+  describe("--no-init", () => {
+    it("should disable built-in init script", () => {
+      const result = runCli([
+        "-c",
+        "'echo ${JUST_BASH_NX_INIT:-0}'",
+        "--root",
+        tempDir,
+        "--no-init",
+      ]);
+      expect(result.stdout).toBe("0\n");
       expect(result.exitCode).toBe(0);
     });
   });
